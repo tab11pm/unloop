@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tabek.mindfulpause.data.AppInfo
+import com.tabek.mindfulpause.data.AppTime
+import com.tabek.mindfulpause.data.getAppTimes
 import com.tabek.mindfulpause.data.BackupCodec
 import com.tabek.mindfulpause.data.BackupRepository
 import com.tabek.mindfulpause.data.blockStore
@@ -36,6 +38,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import com.tabek.mindfulpause.data.AppBreakdown
 import com.tabek.mindfulpause.data.appBreakdown
@@ -155,9 +159,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val stats = _stats.asStateFlow()
     private var statsJob: Job? = null
     var introPlayed = false
-    var selectedPackage: String? = null
 
-    init { setPeriod(Period.WEEK) }
+    /** Time in the paused apps, or null until it is read (or while there is no access). */
+    private val _appTimes = MutableStateFlow<List<AppTime>?>(null)
+    val appTimes = _appTimes.asStateFlow()
+    private var timesJob: Job? = null
+
+    fun refreshAppTimes() {
+        timesJob?.cancel()
+        timesJob = viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val packages = repo.trackedApps.first()
+            _appTimes.value = withContext(Dispatchers.IO) {
+                if (hasUsageStatsPermission(ctx)) runCatching { getAppTimes(ctx, packages) }.getOrDefault(emptyList())
+                else null
+            }
+        }
+    }
+
+    init {
+        setPeriod(Period.WEEK)
+        viewModelScope.launch { repo.trackedApps.distinctUntilChanged().collect { refreshAppTimes() } }
+    }
 
     fun setPeriod(period: Period) {
         statsJob?.cancel()
@@ -236,6 +259,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             accessibilityEnabled = isAccessibilityServiceEnabled(ctx),
             batteryUnrestricted = isIgnoringBatteryOptimizations(ctx),
         )
+        // Early enough for the statistics tab, and fresh after coming back from an app.
+        refreshAppTimes()
         val usageGranted = hasUsageStatsPermission(ctx)
         if (_hasUsagePermission.value != usageGranted) {
             _hasUsagePermission.value = usageGranted
@@ -353,12 +378,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.setBreathing(enabled, seconds) }
 
     fun setExitSound(enabled: Boolean) = viewModelScope.launch { repo.setExitSound(enabled) }
-
-    fun setMessageEnabled(enabled: Boolean) =
-        viewModelScope.launch { repo.setMessageEnabled(enabled) }
-
-    fun setMessage(text: String) =
-        viewModelScope.launch { repo.setMessage(text) }
 
     fun setTimer(enabled: Boolean, seconds: Int? = null) =
         viewModelScope.launch { repo.setTimer(enabled, seconds) }

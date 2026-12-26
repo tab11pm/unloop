@@ -67,4 +67,15 @@ class ReminderSessionTest : TestCase() {
         assertFalse(session.snooze("other", 300_001))
         assertTrue(session.snooze("app", 300_001))
     }
+
+    fun testSnoozingContinuesTheSameVisit() {
+        session.start("app", 60_000, 300_000)
+        assertEquals("app", session.takeDue(360_000, "app", true))
+        assertEquals(5, session.minutes(360_000))
+        assertTrue(session.snooze("app", 360_000))
+        assertEquals("app", session.takeDue(660_000, "app", true))
+        assertEquals(10, session.minutes(660_000))
+        session.start("app", 700_000, 300_000)
+        assertEquals(0, session.minutes(700_000))
+    }
 }

@@ -21,7 +21,8 @@ import kotlin.math.*
 @RequiresApi(33)
 @Composable
 internal fun drawSpectrumShader(
-    area: Modifier, travel: State<Float>, breath: State<Float>, flight: State<Float>, displacement: () -> Offset,
+    area: Modifier, travel: State<Float>, breath: State<Float>, flight: State<Float>, core: Float,
+    displacement: () -> Offset,
 ): Boolean {
     val shader = remember { runCatching { RuntimeShader(FIELD) }.getOrNull() } ?: return false
     val brush = remember(shader) { ShaderBrush(shader) }
@@ -37,6 +38,7 @@ internal fun drawSpectrumShader(
         shader.setFloatUniform("flight", u, settle)
         shader.setFloatUniform("flow", sin(5*t), cos(2*t), sin(3*t), cos(4*t))
         shader.setFloatUniform("breath", breath.value)
+        shader.setFloatUniform("core", core)
         shader.setFloatUniform("distanceTravelled", t*10f)
         shader.setFloatUniform("warmth", .5f+.5f*cos(2*t-.75f))
         drawRect(brush)
@@ -53,6 +55,7 @@ uniform float4 flow;
 uniform float breath;
 uniform float distanceTravelled;
 uniform float warmth;
+uniform float core;
 
 half4 main(float2 frag) {
     float2 uv = frag / resolution;
@@ -100,9 +103,9 @@ half4 main(float2 frag) {
     float plume = exp(-.78*length(lens*float2(1.16,.53)-float2(-.28,.24)));
     float3 fire = mix(float3(.34,.31,.98),float3(1.,.185,.29),warmth);
     float3 hot = mix(float3(.98,.88,1.),float3(1.,.83,.59),warmth);
-    field += fire*(.85*plume+.29*exp(-radius*5.));
-    field = mix(field,hot,cap*(.93-.55*scatter));
-    field += float3(.14,.089,.035)*exp(-1.8*length(lens+float2(.37,.24)));
+    field += core*fire*(.85*plume+.29*exp(-radius*5.));
+    field = mix(field,hot,core*cap*(.93-.55*scatter));
+    field += core*float3(.14,.089,.035)*exp(-1.8*length(lens+float2(.37,.24)));
     // A luminous aperture approaches the camera, crossing it at the peak of the rush.
     float approach = max(.05,1.0-1.68*flight.x);
     float aperture = .060/approach;

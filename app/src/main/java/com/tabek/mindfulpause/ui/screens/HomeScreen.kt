@@ -1,5 +1,6 @@
 package com.tabek.mindfulpause.ui.screens
 
+import com.tabek.mindfulpause.ui.motion.tapping
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.*
@@ -93,7 +94,7 @@ fun HomeScreen(
         header = {
             HomeHeader(permissions.allGranted, tracked.size) { configuring = true }
             if (permissions.allGranted && !permissions.batteryUnrestricted) {
-                TextButton(onClick = onRequestBattery, modifier = Modifier.padding(horizontal = 10.dp)) {
+                TextButton(onClick = tapping(onRequestBattery), modifier = Modifier.padding(horizontal = 10.dp)) {
                     Icon(Icons.Outlined.BatteryChargingFull, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Разрешить работу в фоне")
@@ -102,7 +103,7 @@ fun HomeScreen(
         },
         footer = {
             if (!hasUsagePermission && permissions.allGranted && !editingSocial) {
-                TextButton(onClick = requestUsage, modifier = Modifier.padding(horizontal = 10.dp)) {
+                TextButton(onClick = tapping(requestUsage), modifier = Modifier.padding(horizontal = 10.dp)) {
                     Icon(Icons.Outlined.Schedule, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Показать время за неделю")
@@ -226,7 +227,7 @@ private fun HomeHeader(ready: Boolean, count: Int, configure: () -> Unit) {
             Text(pauseScope(count), color = Mist, fontSize = 15.sp, lineHeight = 21.sp)
             Spacer(Modifier.height(17.dp))
             OutlinedButton(
-                onClick = configure,
+                onClick = tapping(configure),
                 modifier = Modifier.heightIn(min = 48.dp),
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.outlinedButtonColors(

@@ -38,6 +38,13 @@ internal fun rememberArt(apps: List<AppBreakdown>?): Map<String, AppArt> {
     return cache
 }
 
+/** One app on its own, ready in the first frame: a single small icon is cheaper than a flash of its placeholder. */
+@Composable
+internal fun rememberAppArt(pkg: String): AppArt {
+    val pm = LocalContext.current.packageManager
+    return remember(pkg) { pm.loadArt(pkg) }
+}
+
 private fun PackageManager.loadArt(pkg: String): AppArt {
     val info = runCatching { getApplicationInfo(pkg, 0) }.getOrNull()
         ?: return AppArt(pkg.substringAfterLast('.'), tint = fallbackTint(pkg))

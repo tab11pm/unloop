@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.*
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -102,7 +105,7 @@ private fun waveProgress(gleam: Float) = ((gleam - .3f) / .68f).unit()
 @Composable
 internal fun ExitButton(
     arrived: Boolean, motion: Boolean, gleam: State<Float>,
-    reward: ExitReward? = null, onExit: () -> Unit,
+    reward: ExitReward? = null, label: String = "Выйти", detail: String? = null, onExit: () -> Unit,
 ) = WithoutPressRipple {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -158,7 +161,7 @@ internal fun ExitButton(
                     0f to Ice.copy(.76f), .24f to Ice.copy(.31f), .62f to Ice.copy(.45f),
                     .84f to Lagoon.copy(.36f), 1f to Ice.copy(.72f),
                 )
-                val labelRadius = max(w*.39f, 27.sp.toPx()*2.9f)
+                val labelRadius = if (detail == null) max(w*.39f, 27.sp.toPx()*2.9f) else w*.47f
                 val baseSize = IntSize(w.roundToInt(), h.roundToInt())
                 onDrawBehind {
                     val push = press.value
@@ -200,7 +203,19 @@ internal fun ExitButton(
                 }
             },
     ) {
-        Text("Выйти", fontWeight = FontWeight.Bold, fontSize = 27.sp, letterSpacing = (-.6).sp,
-            style = TextStyle(shadow = Shadow(Midnight.copy(.7f), Offset(0f, 1.5f), 5f)))
+        val shadow = TextStyle(shadow = Shadow(Midnight.copy(.7f), Offset(0f, 1.5f), 5f))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, fontWeight = FontWeight.Bold, fontSize = if (label.length > 8) 24.sp else 27.sp,
+                letterSpacing = (-.6).sp, textAlign = TextAlign.Center, style = shadow)
+            if (detail != null) Text(detail, color = Ice, fontWeight = FontWeight.Medium, fontSize = 14.sp,
+                textAlign = TextAlign.Center, style = shadow)
+        }
     }
+}
+
+/** The same living glass on the calmer screens, where nothing travels into it. */
+@Composable
+internal fun GlassButton(label: String, motion: Boolean, onClick: () -> Unit) {
+    val still = remember { mutableFloatStateOf(0f) }
+    ExitButton(true, motion, still, label = label, onExit = onClick)
 }

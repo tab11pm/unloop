@@ -1,5 +1,6 @@
 package com.tabek.mindfulpause.ui.screens
 
+import com.tabek.mindfulpause.ui.motion.tapping
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -65,7 +66,7 @@ private fun PermissionStep(
 ) {
     Row(
         Modifier.fillMaxWidth().then(if (granted) Modifier else Modifier.clickable(
-            role = Role.Button, onClickLabel = "Открыть настройки", onClick = onClick,
+            role = Role.Button, onClickLabel = "Открыть настройки", onClick = tapping(onClick),
         )).padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

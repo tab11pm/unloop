@@ -1,23 +1,32 @@
 package com.tabek.mindfulpause.overlay
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.tabek.mindfulpause.ui.motion.InterfaceSounds
+import com.tabek.mindfulpause.ui.motion.LocalSounds
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.PixelFormat
 import android.hardware.input.InputManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.view.HapticFeedbackConstants
 import com.tabek.mindfulpause.ui.motion.WindowDecision
 import com.tabek.mindfulpause.ui.motion.Motion
 import com.tabek.mindfulpause.ui.motion.mediaSoundPool
+import com.tabek.mindfulpause.ui.motion.rememberAppArt
 import android.os.Build
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -34,11 +43,15 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.tabek.mindfulpause.R
 import com.tabek.mindfulpause.data.Choice
 import com.tabek.mindfulpause.data.EventLog
+import com.tabek.mindfulpause.data.getLongestTotal
+import com.tabek.mindfulpause.data.getUsageStats
+import com.tabek.mindfulpause.data.hasUsageStatsPermission
 import com.tabek.mindfulpause.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -84,15 +97,43 @@ class PauseOverlayController(
     private val unlockId = loadSound(R.raw.key_unlock)
     private val rushId = loadSound(R.raw.portal)
     private var rushStream = 0
+    // Owned here, not by a window: the glass of "Назад" outlives the screen it closes.
+    private val interfaceSounds = InterfaceSounds(context)
 
     fun release() {
         dismiss()
         sounds?.release()
+        interfaceSounds.release()
     }
 
     private fun playSound(id: Int, gain: Float, rate: Float = 1f): Int {
         if (id !in loadedSounds) return 0
         return runCatching { sounds?.play(id, gain, gain, 1, 0, rate) }.getOrNull() ?: 0
+    }
+
+    /** Held while a window covers the app: its video stops, and a stopped video does not follow the user home. */
+    private var silence: AudioFocusRequest? = null
+    private val audio = context.getSystemService(AudioManager::class.java)
+
+    private fun silenceApp() {
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+            .setOnAudioFocusChangeListener { change ->
+                // The app underneath has only now started its video. Shorter losses are calls and prompts.
+                if (change == AudioManager.AUDIOFOCUS_LOSS) rootView?.postDelayed({ requestSilence() }, 300)
+            }
+            .build()
+        silence = request
+        requestSilence()
+    }
+
+    private fun requestSilence() {
+        silence?.let { request -> runCatching { audio.requestAudioFocus(request) } }
+    }
+
+    private fun endSilence() {
+        silence?.let { request -> runCatching { audio.abandonAudioFocusRequest(request) } }
+        silence = null
     }
 
     private var player: MediaPlayer? = null
@@ -196,6 +237,7 @@ class PauseOverlayController(
                 setViewTreeLifecycleOwner(lifecycleOwner)
                 setViewTreeViewModelStoreOwner(lifecycleOwner)
                 setViewTreeSavedStateRegistryOwner(lifecycleOwner)
+                setParentCompositionContext(overlayComposition(lifecycleOwner.lifecycle))
                 // Intercept BACK so the user can't escape the pause without choosing.
                 isFocusableInTouchMode = true
                 setOnKeyListener { _, keyCode, ev ->
@@ -204,8 +246,15 @@ class PauseOverlayController(
                     } else false
                 }
                 setContent {
+                    val art = rememberAppArt(targetPackage)
+                    // Ready long before the flight through the portal ends.
+                    val week by produceState<Long?>(null) {
+                        value = readUsage { getUsageStats(context)[targetPackage] }
+                    }
                     PauseScreen(
                         config = config,
+                        art = art,
+                        weekMs = week,
                         transition = transition,
                         onRevealed = { finish() },
                         onBurst = { openHome(burst = true) },
@@ -240,6 +289,7 @@ class PauseOverlayController(
                 composeView.requestFocus()
                 rootView = composeView
                 activeOwner = lifecycleOwner
+                silenceApp()
             } catch (t: Throwable) {
                 // Overlay permission revoked mid-flight, etc. Fail open: let the
                 // user into the app rather than getting stuck.
@@ -267,6 +317,7 @@ class PauseOverlayController(
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeViewModelStoreOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
+            setParentCompositionContext(overlayComposition(lifecycleOwner.lifecycle))
             isFocusableInTouchMode = true
             setOnKeyListener { _, keyCode, ev ->
                 if (keyCode == KeyEvent.KEYCODE_BACK && ev.action == KeyEvent.ACTION_UP) {
@@ -276,8 +327,11 @@ class PauseOverlayController(
                 } else false
             }
             setContent {
-                BlockedScreen(
+                val sound = soundEnabled()
+                CompositionLocalProvider(LocalSounds provides interfaceSounds.takeIf { sound }) { BlockedScreen(
+                    art = rememberAppArt(targetPackage),
                     untilMs = untilMs,
+                    soundEnabled = sound,
                     onBack = {
                         onBack()
                         dismiss(lifecycleOwner)
@@ -287,7 +341,7 @@ class PauseOverlayController(
                         onBack()
                         dismiss(lifecycleOwner)
                     },
-                )
+                ) }
             }
         }
 
@@ -296,6 +350,7 @@ class PauseOverlayController(
             composeView.requestFocus()
             rootView = composeView
             activeOwner = lifecycleOwner
+            silenceApp()
         } catch (t: Throwable) {
             lifecycleOwner.onDestroy()
             onBack()
@@ -303,26 +358,32 @@ class PauseOverlayController(
     }
 
     /** A separate decision screen: reminders do not count as new app opens. */
-    fun showReminder(onSnooze: () -> Unit, onExit: () -> Unit) {
+    fun showReminder(targetPackage: String, sessionMinutes: Int, onSnooze: () -> Unit, onExit: () -> Unit) {
         if (isShowing) return
         val owner = OverlayLifecycleOwner().apply { onCreate(); onResume() }
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
+            setParentCompositionContext(overlayComposition(owner.lifecycle))
             isFocusableInTouchMode = true
             setOnKeyListener { _, keyCode, _ -> keyCode == KeyEvent.KEYCODE_BACK }
             setContent {
-                ReminderScreen(
+                val sound = soundEnabled()
+                CompositionLocalProvider(LocalSounds provides interfaceSounds.takeIf { sound }) { ReminderScreen(
+                    art = rememberAppArt(targetPackage),
+                    sessionMinutes = sessionMinutes,
+                    loadHistory = { readUsage { getLongestTotal(context, targetPackage) } },
                     onExit = { dismiss(); onExit() },
                     onSnooze = { dismiss(); onSnooze() },
-                )
+                ) }
             }
         }
         try {
             windowManager.addView(view, buildLayoutParams())
             rootView = view
             activeOwner = owner
+            silenceApp()
             isReminderShowing = true
             view.requestFocus()
         } catch (_: Throwable) {
@@ -330,6 +391,15 @@ class PauseOverlayController(
             // Fail open; retry only after the snooze interval.
             onSnooze()
         }
+    }
+
+    @Composable
+    private fun soundEnabled(): Boolean =
+        remember { repo.pauseConfig.map { it.exitSound } }.collectAsState(false).value
+
+    /** Usage is a bonus on these screens. Without access or data they simply show less. */
+    private suspend fun <T> readUsage(read: () -> T?): T? = withContext(Dispatchers.IO) {
+        if (hasUsageStatsPermission(context)) runCatching(read).getOrNull() else null
     }
 
     // As soon as Home opens it receives touches through the last sparks.
@@ -365,6 +435,7 @@ class PauseOverlayController(
             rushStream = 0
         }
         stopClip()
+        endSilence()
         queuedVoice?.release()
         queuedVoice = null
         isReminderShowing = false

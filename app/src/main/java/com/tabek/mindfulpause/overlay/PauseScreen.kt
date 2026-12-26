@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tabek.mindfulpause.data.PauseConfig
 import com.tabek.mindfulpause.data.Choice
+import com.tabek.mindfulpause.data.formatDuration
 import com.tabek.mindfulpause.ui.motion.*
 import com.tabek.mindfulpause.ui.theme.*
 import kotlinx.coroutines.delay
@@ -32,8 +33,10 @@ import kotlinx.coroutines.flow.first
 import kotlin.math.*
 
 @Composable
-fun PauseScreen(
+internal fun PauseScreen(
     config: PauseConfig,
+    art: AppArt,
+    weekMs: Long?,
     onContinue: () -> Unit,
     onExit: () -> Unit,
     onPortal: () -> Unit = {},
@@ -150,10 +153,9 @@ fun PauseScreen(
                 .padding(top = 14.dp, bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val reminder = config.messageEnabled && config.message.isNotBlank()
             val portrait = Modifier.weight(1f).fillMaxWidth()
             PortalHead(faces.value, speechMs, motion, emergence.asState(),
-                if (motion && !reminder) portrait.exitSpark(gleam.asState()) else portrait)
+                if (motion) portrait.exitSpark(gleam.asState()) else portrait)
             // Measure before landing, but keep the choices out of touch and accessibility until then.
             Column(Modifier.fillMaxWidth().layout { measurable, constraints ->
                 val controls = measurable.measure(constraints)
@@ -164,56 +166,32 @@ fun PauseScreen(
                 translationY = 24.dp.toPx() * (1f-reveal.value)
                 alpha = reveal.value
             }) {
-                if (reminder) {
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = 158.dp).verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Question(config.message, motion, arrived)
-                        Spacer(Modifier.height(24.dp))
-                    }
-                }
-                ExitButton(arrived, motion, gleam.asState(), reward, onExit)
+                ExitButton(arrived, motion, gleam.asState(), reward, "Вернуть себе время",
+                    // Under a minute there is nothing to win back yet.
+                    weekMs?.takeIf { it >= 60_000 }?.let { "${art.label} забрал ${formatDuration(it)} за неделю" }, onExit)
                 Spacer(Modifier.height(24.dp))
                 Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(54.dp)) {
-                    KeySlider(remaining, motion, onContinue, breathing, onKeyTick)
+                    KeySlider(art, remaining, motion, onContinue, breathing, onKeyTick)
                 }
             }
         }
     }
 }
 
+/** The light of the pause without its motion, for the calmer full-screen scenes. */
 @Composable
-private fun Question(message: String, motion: Boolean, arrived: Boolean) {
-    val light = remember { Animatable(if (motion) 0f else 1f) }
-    LaunchedEffect(motion, arrived) {
-        if (!arrived) return@LaunchedEffect
-        if (motion) light.animateTo(1f, tween(Motion.QUESTION, easing = LinearOutSlowInEasing))
-        else light.snapTo(1f)
-    }
-    Text(
-        message, color = Color.White, fontSize = 36.sp, lineHeight = 44.sp,
-        fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, letterSpacing = (-.9).sp,
-        style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Midnight, Offset.Zero, 16f)),
-        modifier = Modifier.graphicsLayer {
-            translationY = -28.dp.toPx()*(1-light.value)
-            rotationX = -22f*(1-light.value)
-            compositingStrategy = CompositingStrategy.Offscreen
-        }.drawWithContent {
-            drawContent()
-            val p = light.value
-            if (p < 1f) {
-                val head = p*size.width*1.7f
-                drawRect(Brush.horizontalGradient(
-                    listOf(Color.White,Color.Transparent), head-size.width*.7f,head,
-                ), blendMode = BlendMode.DstIn)
-            }
-        },
-    )
+internal fun StillSpectrum(dim: Float) {
+    val travel = remember { mutableFloatStateOf(1.74f) }
+    val flight = remember { mutableFloatStateOf(1f) }
+    Spectrum(null, travel, flight, core = 0f)
+    Box(Modifier.fillMaxSize().background(Midnight.copy(dim)))
 }
 
 @Composable
-private fun Spectrum(finger: Offset?, travel: State<Float>, flight: State<Float>) {
+private fun Spectrum(
+    finger: Offset?, travel: State<Float>, flight: State<Float>,
+    core: Float = 1f, // The bright heart of the light. The pause hides it behind the face.
+) {
     val phase = remember { derivedStateOf {
         val u = flight.value
         .48f + .52f*sin(PI.toFloat()*u)
@@ -227,7 +205,7 @@ private fun Spectrum(finger: Offset?, travel: State<Float>, flight: State<Float>
     val simple = lowMemoryDevice()
     val area = Modifier.fillMaxSize().onSizeChanged { origin = Offset(it.width*.5f, it.height*.31f) }
     if (android.os.Build.VERSION.SDK_INT >= 33 && LocalView.current.isHardwareAccelerated &&
-        !LocalInspectionMode.current && drawSpectrumShader(area, travel, phase, flight) { displacement }) return
+        !LocalInspectionMode.current && drawSpectrumShader(area, travel, phase, flight, core) { displacement }) return
     Box(area.drawWithCache {
         val w = size.width
         val h = size.height
@@ -260,13 +238,13 @@ private fun Spectrum(finger: Offset?, travel: State<Float>, flight: State<Float>
                     drawCircle(field, w+h, home)
                     translate(-r*.14f, r*(.14f+.1f*t)) { drawCircle(shade, r*.47f, home) }
                     translate(r*.3f, -r*(.09f+.09f*t)) { drawCircle(halo, r*.46f, home) }
-                    if (!simple) {
+                    if (!simple && core > 0f) {
                         translate(-r*.09f, -r*.16f) {
                             scale(.72f, 1.65f, home) { drawCircle(light, .37f*r, home, .44f) }
                         }
                     }
                     val s = .73f + .56f*t + 2.8f*(1f-abs(flight.value-.55f)*5f).smooth()
-                    rotate(-32f + 35*t, home) {
+                    if (core > 0f) rotate(-32f + 35*t, home) {
                         scale(s, s*.79f, home) { drawCircle(light, .37f*r, home) }
                         translate(.025f*r, .045f*r) {
                             scale(1f, .35f, home) { drawCircle(gleam, .12f*r, home, .74f) }
@@ -281,8 +259,8 @@ private fun Spectrum(finger: Offset?, travel: State<Float>, flight: State<Float>
 
 @Preview(widthDp = 380, heightDp = 760)
 @Composable
-private fun PausePreview() = PauseScreen(PauseConfig(false, 4, false, "", false, 0), {}, {})
+private fun PausePreview() = PauseScreen(PauseConfig(false, 4, false, 0), AppArt("YouTube"), 216 * 60_000L, {}, {})
 
 @Preview(widthDp = 380, heightDp = 760)
 @Composable
-private fun BreathPreview() = PauseScreen(PauseConfig(true, 4, false, "", true, 3), {}, {})
+private fun BreathPreview() = PauseScreen(PauseConfig(true, 4, true, 3), AppArt("YouTube"), null, {}, {})
