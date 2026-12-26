@@ -1,5 +1,6 @@
 package com.tabek.mindfulpause.ui.screens
 
+import com.tabek.mindfulpause.ui.motion.tapping
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.tabek.mindfulpause.data.AppInfo
+import com.tabek.mindfulpause.data.formatDuration
 import com.tabek.mindfulpause.ui.motion.AppListLoader
 import com.tabek.mindfulpause.ui.motion.rememberLoadPhase
 import com.tabek.mindfulpause.ui.theme.*
@@ -115,12 +117,12 @@ fun AppPicker(
                         Modifier.weight(1f).semantics { heading() }, color = TextPrimary, fontSize = if (narrow) 18.sp else 22.sp,
                         letterSpacing = (-.5).sp, fontWeight = FontWeight.SemiBold)
                     if (filter == AppFilter.SOCIAL && !editingSocial) {
-                        IconButton(onClick = onEditStart) {
+                        IconButton(onClick = tapping(onEditStart)) {
                             Icon(Icons.Outlined.Edit, "Редактировать список соцсетей",
                                 Modifier.size(21.dp), tint = Mist)
                         }
                     }
-                    IconButton(onClick = {
+                    IconButton(onClick = tapping {
                         searching = true
                         scope.launch { list.scrollToItem(0) }
                     }) { Icon(Icons.Outlined.Search, "Поиск приложений", tint = TextPrimary) }
@@ -128,9 +130,9 @@ fun AppPicker(
             }
             if (editingSocial) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onEditCancel) { Text("Отмена", color = Mist) }
+                    TextButton(onClick = tapping(onEditCancel)) { Text("Отмена", color = Mist) }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onEditDone) { Text("Готово", color = Accent) }
+                    TextButton(onClick = tapping(onEditDone)) { Text("Готово", color = Accent) }
                 }
             }
             GlassTabs(listOf("Соцсети", "Активные", "Все"), filters.indexOf(filter)) { i ->
@@ -185,7 +187,7 @@ fun AppPicker(
                     error != null -> item {
                         Column(Modifier.padding(20.dp)) {
                             Text(error, color = TextMuted)
-                            TextButton(onClick = onRetry) { Text("Повторить") }
+                            TextButton(onClick = tapping(onRetry)) { Text("Повторить") }
                         }
                     }
                     visible.isEmpty() -> item {
@@ -197,7 +199,7 @@ fun AppPicker(
                                 else -> "Нет доступных приложений"
                             }, color = Mist, fontSize = 15.sp)
                             if (filter != AppFilter.ALL && !editingSocial) {
-                                TextButton(onClick = { closeSearch(); onFilterChange(AppFilter.ALL) }) {
+                                TextButton(onClick = tapping { closeSearch(); onFilterChange(AppFilter.ALL) }) {
                                     Text("Все приложения")
                                 }
                             }
@@ -243,7 +245,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, close: () -> 
         placeholder = { Text("Поиск приложения", color = TextMuted, fontSize = 15.sp) },
         leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Accent) },
         trailingIcon = {
-            IconButton(onClick = { if (query.isBlank()) close() else onChange("") }) {
+            IconButton(onClick = tapping { if (query.isBlank()) close() else onChange("") }) {
                 Icon(Icons.Outlined.Close, if (query.isBlank()) "Закрыть поиск" else "Очистить", tint = Mist)
             }
         },
@@ -278,7 +280,7 @@ private fun AppRow(
             }
         }
         if (!hideLock) {
-            IconButton(onClick = onLockClick, modifier = Modifier.semantics {
+            IconButton(onClick = tapping(onLockClick), modifier = Modifier.semantics {
                 stateDescription = if (blocked) "Есть ограничение" else "Без ограничений"
             }) {
                 Icon(if (blocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
@@ -306,18 +308,5 @@ internal fun AppIcon(app: AppInfo) {
     }
 }
 
-private fun formatUsageTime(ms: Long): String {
-    val minutes = ms / 1000 / 60
-    val time = when {
-        minutes < 1 -> "< 1 мин"
-        minutes < 60 -> "${minutes} мин"
-        else -> {
-            val hours = minutes / 60
-            val remainingMinutes = minutes % 60
-            if (remainingMinutes == 0L) "${hours} ч"
-            else "${hours} ч ${remainingMinutes} мин"
-        }
-    }
-    // Usage is aggregated over the last 7 days, so label it as a weekly total.
-    return "$time за неделю"
-}
+// Usage is aggregated over the last 7 days, so label it as a weekly total.
+private fun formatUsageTime(ms: Long) = "${formatDuration(ms)} за неделю"

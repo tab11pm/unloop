@@ -1,5 +1,7 @@
 package com.tabek.mindfulpause
 
+import com.tabek.mindfulpause.ui.motion.LocalSounds
+import com.tabek.mindfulpause.ui.motion.rememberInterfaceSounds
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -91,7 +93,9 @@ internal fun PauseApp(
     onRequestAccessibility: () -> Unit,
     onRequestBattery: () -> Unit,
 ) {
-    MindfulPauseTheme {
+    val config by vm.pauseConfig.collectAsState()
+    val sounds = rememberInterfaceSounds(config?.exitSound == true)
+    CompositionLocalProvider(LocalSounds provides sounds) { MindfulPauseTheme {
         var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
         val screens = rememberSaveableStateHolder()
         Scaffold(
@@ -111,5 +115,5 @@ internal fun PauseApp(
                 }
             }
         }
-    }
+    } }
 }

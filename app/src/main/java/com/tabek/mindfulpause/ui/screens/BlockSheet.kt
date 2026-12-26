@@ -1,5 +1,6 @@
 package com.tabek.mindfulpause.ui.screens
 
+import com.tabek.mindfulpause.ui.motion.tapping
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,7 +38,7 @@ internal fun BlockSheet(
                     Text(activeBlock.remaining(now)?.let { "Осталось ${formatRemaining(it)}" }
                         ?: "Без ограничения времени", color = Accent)
                     Spacer(Modifier.height(12.dp))
-                    FilledTonalButton(onClick = onUnblock, modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(onClick = tapping(onUnblock), modifier = Modifier.fillMaxWidth()) {
                         Text("Снять блокировку")
                     }
                 }
@@ -54,7 +55,7 @@ internal fun BlockSheet(
         SectionTitle("ЛИМИТ ОТКРЫТИЙ В ДЕНЬ")
         NumberAction("Сколько раз", "Задать", dailyLimit, 3, onSetLimit)
         if (dailyLimit != null) {
-            TextButton(onClick = { onSetLimit(null) }) { Text("Убрать лимит", color = Accent) }
+            TextButton(onClick = tapping { onSetLimit(null) }) { Text("Убрать лимит", color = Accent) }
         }
     }
 }
@@ -79,7 +80,7 @@ private fun PresetGrid(onBlock: (Long?) -> Unit) {
                     else -> "$min мин"
                 }
                 FilledTonalButton(
-                    onClick = { onBlock(min?.let { it * 60_000L }) },
+                    onClick = tapping { onBlock(min?.let { it * 60_000L }) },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
                     shape = RoundedCornerShape(15.dp),
@@ -111,7 +112,7 @@ private fun NumberAction(
         }
         val confirm: @Composable (Modifier) -> Unit = { modifier ->
             Button(
-                onClick = { submit(value.toIntOrNull()) },
+                onClick = tapping { submit(value.toIntOrNull()) },
                 enabled = (value.toIntOrNull() ?: 0) > 0 || current != null,
                 modifier = modifier.heightIn(min = 54.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),

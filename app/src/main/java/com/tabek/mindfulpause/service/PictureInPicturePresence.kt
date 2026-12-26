@@ -3,7 +3,8 @@ package com.tabek.mindfulpause.service
 /** Keeps the last time an app was actually visible in picture-in-picture. */
 internal class PictureInPicturePresence {
     private val lastVisibleAt = HashMap<String, Long>()
-    private var visiblePackages = emptySet<String>()
+    var visiblePackages = emptySet<String>()
+        private set
 
     fun observe(packages: Set<String>, elapsedNow: Long) {
         // A window disappearing can be the same transition that expands it.

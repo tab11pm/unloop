@@ -25,6 +25,7 @@ internal object BackupCodec {
         "settings" to mapOf(
             "tracked_apps" to STRING_SET,
             "breathing_enabled" to BOOLEAN, "breathing_seconds" to INT,
+            // No longer used, but older backups still contain them.
             "message_enabled" to BOOLEAN, "message" to STRING,
             "timer_enabled" to BOOLEAN, "timer_seconds" to INT,
             "exit_sound" to BOOLEAN,

@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.content.ContextCompat
 import com.tabek.mindfulpause.MainActivity
 import com.tabek.mindfulpause.data.BlockRepository
@@ -74,6 +75,10 @@ class InterceptAccessibilityService : AccessibilityService() {
     @Volatile
     private var grantedPackage: String? = null
 
+    /** Package the user has just left through one of our screens, and when. */
+    private var exitedPackage: String? = null
+    private var exitedAt = 0L
+
     private var reminderConfig = ReminderConfig()
     private val reminderSession = ReminderSession()
     private var reminderJob: Job? = null
@@ -133,10 +138,16 @@ class InterceptAccessibilityService : AccessibilityService() {
             }
             .launchIn(scope)
         blocks.timedBlocks
-            .onEach { list -> timedBlocks = list.associateBy { it.packageName } }
+            .onEach { list ->
+                timedBlocks = list.associateBy { it.packageName }
+                lockSmallVideo()
+            }
             .launchIn(scope)
         blocks.dailyLimits
-            .onEach { list -> dailyLimits = list.associate { it.packageName to it.maxOpens } }
+            .onEach { list ->
+                dailyLimits = list.associate { it.packageName to it.maxOpens }
+                lockSmallVideo()
+            }
             .launchIn(scope)
         blocks.openCounts
             .onEach { openCounts = it }
@@ -180,6 +191,11 @@ class InterceptAccessibilityService : AccessibilityService() {
                 currentForeground, pkg, imePackage, packageName,
                 event.className?.toString(),
             )) return
+        // A closing app can still report its window from behind the home screen. That is not a new open.
+        if (pkg == exitedPackage && SystemClock.elapsedRealtime() - exitedAt < EXIT_SETTLE_MS &&
+            visibleWindows.none {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.root?.packageName ?: pkg) == pkg
+            }) return
         // A confirmed swipe belongs only to the app that was underneath the pause.
         if (overlay.isRevealing) overlay.dismiss()
         cancelReminder("app_switch:$pkg")
@@ -210,7 +226,7 @@ class InterceptAccessibilityService : AccessibilityService() {
             overlay.showBlocked(
                 targetPackage = pkg,
                 untilMs = if (block.isIndefinite) null else block.untilMs,
-                onBack = { goHome() },
+                onBack = { goHome(pkg) },
             )
             return
         }
@@ -220,7 +236,7 @@ class InterceptAccessibilityService : AccessibilityService() {
             overlay.showBlocked(
                 targetPackage = pkg,
                 untilMs = nextMidnight(now),
-                onBack = { goHome() },
+                onBack = { goHome(pkg) },
             )
             return
         }
@@ -250,7 +266,7 @@ class InterceptAccessibilityService : AccessibilityService() {
                         scope.launch { blocks.registerOpen(pkg, System.currentTimeMillis()) }
                     }
                 },
-                onExit = { goHome() },
+                onExit = { goHome(pkg) },
             )
         } else if (limit != null) {
             // Limit-only app (no pause): count this open and let it through.
@@ -258,6 +274,16 @@ class InterceptAccessibilityService : AccessibilityService() {
             lastGrantAt[pkg] = elapsedNow
             scope.launch { blocks.registerOpen(pkg, System.currentTimeMillis()) }
         }
+    }
+
+    private fun isLocked(pkg: String): Boolean =
+        timedBlocks[pkg]?.isActive(System.currentTimeMillis()) == true ||
+            dailyLimits[pkg]?.let { (openCounts[pkg] ?: 0) >= it } == true
+
+    /** The system lets nobody close a small video window. Opening the app puts its video under the lock screen. */
+    private fun lockSmallVideo() {
+        val pkg = pictureInPicture.visiblePackages.firstOrNull(::isLocked) ?: return
+        runCatching { packageManager.getLaunchIntentForPackage(pkg)?.let(::startActivity) }
     }
 
     private fun nextMidnight(now: Long): Long =
@@ -290,10 +316,12 @@ class InterceptAccessibilityService : AccessibilityService() {
             val block = timedBlocks[pkg]
             if (block != null && block.isActive(System.currentTimeMillis())) {
                 reminderSession.cancel()
-                overlay.showBlocked(pkg, if (block.isIndefinite) null else block.untilMs) { goHome() }
+                overlay.showBlocked(pkg, if (block.isIndefinite) null else block.untilMs) { goHome(pkg) }
                 return@launch
             }
             overlay.showReminder(
+                targetPackage = pkg,
+                sessionMinutes = reminderSession.minutes(SystemClock.elapsedRealtime()),
                 onSnooze = {
                     logReminder("snooze_pressed target=$pkg foreground=$currentForeground")
                     if (currentForeground == pkg && screenActive() &&
@@ -302,7 +330,7 @@ class InterceptAccessibilityService : AccessibilityService() {
                         scheduleReminder(ReminderSession.SNOOZE_MS)
                     } else cancelReminder("snooze_rejected")
                 },
-                onExit = { goHome() },
+                onExit = { goHome(pkg) },
             )
         }
     }
@@ -331,8 +359,10 @@ class InterceptAccessibilityService : AccessibilityService() {
         }.getOrNull()
     }
 
-    private fun goHome() {
+    private fun goHome(pkg: String) {
         cancelReminder("exit_choice")
+        exitedPackage = pkg
+        exitedAt = SystemClock.elapsedRealtime()
         // Leaving to home stamps the away-time and clears the foreground latch.
         grantedPackage?.let { lastGrantAt[it] = SystemClock.elapsedRealtime() }
         grantedPackage = null
@@ -358,6 +388,6 @@ class InterceptAccessibilityService : AccessibilityService() {
         private const val TAG = "InterceptService"
         /** Re-show the pause if the user has been away from the app this long. */
         private const val RE_PAUSE_MS = 60_000L
-
+        private const val EXIT_SETTLE_MS = 5_000L
     }
 }

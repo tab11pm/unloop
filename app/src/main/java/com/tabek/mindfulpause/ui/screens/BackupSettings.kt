@@ -1,5 +1,17 @@
 package com.tabek.mindfulpause.ui.screens
 
+import com.tabek.mindfulpause.ui.motion.tapping
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.tabek.mindfulpause.ui.theme.Accent
+import com.tabek.mindfulpause.ui.theme.Iris
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -45,15 +57,19 @@ fun BackupSettings(vm: MainViewModel) {
     GlassCard {
         Column(Modifier.padding(18.dp)) {
             Text(
-                "Сохраните статистику, настройки и блокировки перед удалением приложения. " +
-                    "Выберите папку «Документы» или облачное хранилище: файл останется после переустановки.",
-                color = TextMuted,
+                "Сохрани статистику, настройки и блокировки в файл перед удалением приложения. Он останется после переустановки.",
+                color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Iris.copy(.13f), contentColor = TextPrimary),
+                border = BorderStroke(1.dp, Accent.copy(.34f)),
                 enabled = !state.busy && !state.awaitingConfirmation,
-                onClick = {
+                onClick = tapping {
                     pickerError = null
                     try {
                         val date = SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.ROOT).format(Date())
@@ -62,11 +78,15 @@ fun BackupSettings(vm: MainViewModel) {
                         pickerError = "Не удалось открыть выбор файла. Проверьте, доступно ли приложение «Файлы»."
                     }
                 },
-            ) { Text("Сохранить в файл") }
+            ) { Text("Сохранить в файл", textAlign = TextAlign.Center) }
             OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Iris.copy(.13f), contentColor = TextPrimary),
+                border = BorderStroke(1.dp, Accent.copy(.34f)),
                 enabled = !state.busy && !state.awaitingConfirmation,
-                onClick = {
+                onClick = tapping {
                     pickerError = null
                     try {
                         open.launch(arrayOf("*/*"))
@@ -74,7 +94,8 @@ fun BackupSettings(vm: MainViewModel) {
                         pickerError = "Не удалось открыть выбор файла. Проверьте, доступно ли приложение «Файлы»."
                     }
                 },
-            ) { Text("Восстановить из файла") }
+            ) { Text("Восстановить", textAlign = TextAlign.Center) }
+            }
             if (state.busy) {
                 Spacer(Modifier.height(12.dp))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -98,8 +119,8 @@ fun BackupSettings(vm: MainViewModel) {
                 Text("Текущие статистика, настройки и блокировки будут заменены данными из файла. " +
                     "При необходимости сначала сохраните текущие данные в отдельную копию.")
             },
-            confirmButton = { TextButton(onClick = { vm.confirmRestore() }) { Text("Восстановить") } },
-            dismissButton = { TextButton(onClick = vm::cancelRestore) { Text("Отмена") } },
+            confirmButton = { TextButton(onClick = tapping { vm.confirmRestore() }) { Text("Восстановить") } },
+            dismissButton = { TextButton(onClick = tapping(vm::cancelRestore)) { Text("Отмена") } },
         )
     }
 }

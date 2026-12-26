@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -21,8 +20,6 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "se
 data class PauseConfig(
     val breathingEnabled: Boolean,
     val breathingSeconds: Int,
-    val messageEnabled: Boolean,
-    val message: String,
     val timerEnabled: Boolean,
     val timerSeconds: Int,
     val exitSound: Boolean = true,
@@ -39,8 +36,6 @@ class SettingsRepository(private val context: Context) {
         val TRACKED_APPS = stringSetPreferencesKey("tracked_apps")
         val BREATHING_ENABLED = booleanPreferencesKey("breathing_enabled")
         val BREATHING_SECONDS = intPreferencesKey("breathing_seconds")
-        val MESSAGE_ENABLED = booleanPreferencesKey("message_enabled")
-        val MESSAGE = stringPreferencesKey("message")
         val TIMER_ENABLED = booleanPreferencesKey("timer_enabled")
         val TIMER_SECONDS = intPreferencesKey("timer_seconds")
         val EXIT_SOUND = booleanPreferencesKey("exit_sound")
@@ -106,8 +101,6 @@ class SettingsRepository(private val context: Context) {
         PauseConfig(
             breathingEnabled = p[Keys.BREATHING_ENABLED] ?: true,
             breathingSeconds = p[Keys.BREATHING_SECONDS] ?: DEFAULT_BREATHING_SECONDS,
-            messageEnabled = p[Keys.MESSAGE_ENABLED] ?: true,
-            message = p[Keys.MESSAGE].orEmpty(),
             timerEnabled = p[Keys.TIMER_ENABLED] ?: false,
             timerSeconds = p[Keys.TIMER_SECONDS] ?: DEFAULT_TIMER_SECONDS,
             exitSound = p[Keys.EXIT_SOUND] ?: true,
@@ -135,14 +128,6 @@ class SettingsRepository(private val context: Context) {
             it[Keys.BREATHING_ENABLED] = enabled
             if (seconds != null) it[Keys.BREATHING_SECONDS] = seconds
         }
-    }
-
-    suspend fun setMessageEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.MESSAGE_ENABLED] = enabled }
-    }
-
-    suspend fun setMessage(text: String) {
-        context.dataStore.edit { it[Keys.MESSAGE] = text }
     }
 
     suspend fun setTimer(enabled: Boolean, seconds: Int? = null) {

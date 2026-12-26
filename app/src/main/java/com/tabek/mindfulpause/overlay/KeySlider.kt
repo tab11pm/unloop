@@ -42,7 +42,7 @@ internal class KeyNotches(initial: Float, downAt: Long) {
 
 @Composable
 internal fun KeySlider(
-    remaining: Int, motion: Boolean, onContinue: () -> Unit, breathing: Boolean,
+    art: AppArt, remaining: Int, motion: Boolean, onContinue: () -> Unit, breathing: Boolean,
     onKeyTick: (Float) -> Unit = {},
 ) {
     val ready by rememberUpdatedState(!breathing && remaining == 0)
@@ -53,6 +53,10 @@ internal fun KeySlider(
     var progress by remember { mutableFloatStateOf(0f) }
     var seating by remember { mutableStateOf(false) }
     var animation by remember { mutableStateOf<Job?>(null) }
+    val coin = remember { CoinPainter() }
+    val wave = if (motion) rememberInfiniteTransition(label = "Стрелки").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "Волна",
+    ) else null
 
     fun settle(success: Boolean) {
         if (seating) return
@@ -73,7 +77,7 @@ internal fun KeySlider(
     Box(Modifier.fillMaxSize()
         .semantics(mergeDescendants = true) {
             role = Role.Button
-            contentDescription = "Продолжить, проведите ключом вправо"
+            contentDescription = "Продолжить, проведите вправо"
             if (ready) onClick("Продолжить") { settle(true); true } else {
                 stateDescription = if (breathing) "Пауза" else "Продолжить через $remaining с"
                 disabled()
@@ -89,9 +93,9 @@ internal fun KeySlider(
         .pointerInput(motion) {
             awaitEachGesture {
                 val down = awaitFirstDown()
-                val travel = size.width - 108.dp.toPx()
-                val start = 10.dp.toPx() + progress * travel
-                if (!ready || seating || travel <= 0 || down.position.x !in start-8.dp.toPx()..start+72.dp.toPx()
+                val travel = size.width - 2 * EDGE.dp.toPx()
+                val coin = EDGE.dp.toPx() + progress * travel
+                if (!ready || seating || travel <= 0 || abs(down.position.x - coin) > 40.dp.toPx()
                     || down.position.y !in 0f..size.height.toFloat()) return@awaitEachGesture
                 animation?.cancel()
                 val initial = progress
@@ -128,71 +132,56 @@ internal fun KeySlider(
             val dp = 1.dp.toPx()
             val width = size.width / dp
             val height = size.height / dp
-            val capsule = Size(width - 2, height - 2)
-            val rounding = CornerRadius(height/2)
-            val gap = ((width - 168f) / 6f).coerceIn(8f, 21f)
-            val teeth = Path().apply {
-                moveTo(8f,-3f)
-                lineTo(42f,-3f)
-                quadraticTo(46f,-3f,46f,0f)
-                lineTo(46f,6f)
-                quadraticTo(46f,8f,44f,8f)
-                lineTo(40f,8f); lineTo(40f,3f)
-                lineTo(34f,3f); lineTo(34f,7f)
-                lineTo(29f,7f); lineTo(29f,3f)
-                lineTo(8f,3f); close()
-            }
-            val shackle = Path().apply {
-                moveTo(-8f,-1f)
-                lineTo(-8f,-9f)
-                cubicTo(-8f,-20f,8f,-20f,8f,-9f)
-                lineTo(8f,-1f)
-            }
-            val polish = Brush.verticalGradient(
-                listOf(Color.White.copy(.95f),Color.White.copy(.1f),Color.White.copy(.64f)), -9f,9f,
-            )
-            val gleam = Brush.radialGradient(listOf(Color.White.copy(.32f),Color.White.copy(0f)), Offset.Zero,36f)
+            val rim = PortalRim()
+            val glow = Brush.radialGradient(listOf(Iris.copy(.7f), Iris.copy(0f)), Offset.Zero, 42f)
+            val span = width - 2 * EDGE
             onDrawBehind {
                 val p = progress
-                val pearl = Mist
-                val green = Color(0xFF73FFC1)
-                scale(dp,dp,Offset.Zero) {
-                    drawRoundRect(Midnight.copy(.32f),Offset(1f,1f),capsule,rounding)
-                    drawRoundRect(Mist.copy(.14f),Offset(1f,1f),capsule,rounding,style = Stroke(.8f))
-                    val keyX = 30f + p*(width-108f)
-                    val available = if (breathing) 0f else 1f - remaining.toFloat()/seconds
-                    repeat(7) { i ->
-                        val color = lerp(pearl,green,(p*7-i).unit())
-                        val tip = Offset(width*.5f + (i-3)*gap + 2f, height/2)
-                        if (tip.x in keyX-14f..keyX+52f) return@repeat
-                        val alpha = .23f + .31f*(available*7-i).unit() + .42f*(p*7-i).unit()
+                val coinX = EDGE + p * span
+                scale(dp, dp, Offset.Zero) {
+                    val available = if (breathing) 0f else 1f - remaining.toFloat() / seconds
+                    repeat(CHEVRONS) { i ->
+                        val tip = Offset(EDGE + 33f + (span - 62f) * i / (CHEVRONS - 1), height / 2)
+                        if (tip.x < coinX + 27f) return@repeat
+                        val light = when {
+                            !ready -> .12f + .24f * (available * CHEVRONS - i).unit()
+                            wave == null -> .6f
+                            else -> .2f + .8f * chevronLight(wave.value, i)
+                        }
                         for (side in -1..1 step 2) {
-                            drawLine(color.copy(alpha),tip+Offset(-4.5f,side*4.5f),tip,1.5f,StrokeCap.Round)
+                            drawLine(Color(0xFFF1F5FF).copy(light), tip + Offset(-5.5f, side * 5.5f), tip, 1.9f, StrokeCap.Round)
                         }
                     }
-                    translate(keyX, height/2) {
-                        val metal = lerp(Mist, Ice, p)
-                        val opacity = if (ready) .6f + .4f*p else .42f
-                        if (p > 0f) drawCircle(gleam,36f,Offset.Zero,p)
-                        drawPath(teeth,metal,opacity)
-                        drawPath(teeth,polish,opacity)
-                        drawCircle(metal,9f,Offset.Zero,opacity,Stroke(5.6f))
-                        drawCircle(polish,9f,Offset.Zero,opacity,Stroke(5.6f))
-                        drawLine(Color.White,Offset(11f,-2.5f),Offset(43f,-2.5f),1f,alpha = opacity)
-                    }
-                    translate(width-37f, height/2) {
-                        val open = ((p-.7f)/.2f).smooth()
-                        val tone = lerp(pearl.copy(if (ready) .76f else .54f),green,open)
-                        rotate(-28f*open,Offset(-8f,-1f)) {
-                            drawPath(shackle,tone,style = Stroke(3f,cap = StrokeCap.Round))
+                    val near = ((p - .55f) / .35f).smooth()
+                    translate(width - EDGE, height / 2) {
+                        rotate(-14f, Offset.Zero) {
+                            val open = 1f + .3f * near
+                            with(rim) { draw(20f * open, (11f + 4f * near) * open, .4f + p, if (ready) .8f + .2f * near else .4f) }
                         }
-                        drawRoundRect(tone,Offset(-13f,-3f),Size(26f,20f),CornerRadius(6f))
-                        drawRoundRect(polish,Offset(-13f,-3f),Size(26f,20f),CornerRadius(6f),alpha = .3f)
-                        drawCircle(Midnight,2.6f,Offset(0f,5f))
-                        drawLine(Midnight,Offset(0f,6f),Offset(0f,10f),2.8f,StrokeCap.Round)
+                    }
+                    // Past the threshold the app is drawn into the portal instead of covering it.
+                    val sunk = ((p - .88f) / .12f).smooth()
+                    translate(coinX, height / 2) {
+                        if (p > 0f) drawCircle(glow, 42f, Offset.Zero, (p * 3f).unit() * (1f - sunk))
+                        scale(.69f * (1f - .72f * sunk), Offset.Zero) { with(coin) { coin(art, yaw = .5f * sunk) } }
+                        if (!ready) drawCircle(Midnight.copy(.5f), 23f, Offset.Zero)
                     }
                 }
             }
         },
     )
+}
+
+// Distance from either end to the resting centre of the coin and of the portal.
+private const val EDGE = 32f
+private const val CHEVRONS = 9
+
+/** A crest of light runs along the arrows towards the portal, then rests. */
+internal fun chevronLight(wave: Float, index: Int): Float {
+    val u = (wave - index * .068f + 1f) % 1f
+    return when {
+        u < .22f -> u / .22f
+        u < .55f -> 1f - (u - .22f) / .33f
+        else -> 0f
+    }
 }

@@ -1,5 +1,7 @@
 package com.tabek.mindfulpause.ui.screens
 
+import com.tabek.mindfulpause.ui.motion.LocalSounds
+import com.tabek.mindfulpause.ui.motion.tapping
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -57,8 +59,10 @@ fun GlassCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 internal fun PauseSheet(
     title: String, onDismiss: () -> Unit, app: AppInfo? = null, content: @Composable () -> Unit,
 ) {
+    val sounds = LocalSounds.current
+    LaunchedEffect(Unit) { sounds?.open() }
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { sounds?.close(); onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Midnight,
         scrimColor = Midnight.copy(.72f),
@@ -98,12 +102,13 @@ internal fun PressableTab(
 ) = WithoutPressRipple {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val click = tapping(onClick)
     val depth by animateFloatAsState(
         if (pressed) 1f else 0f, spring(.82f, 950f), label = "Нажатие на вкладку",
     )
     Box(
         modifier.selectable(selected, interactionSource = source, indication = LocalIndication.current,
-            role = Role.Tab, onClick = onClick)
+            role = Role.Tab, onClick = click)
             .graphicsLayer {
                 scaleX = 1f - .04f * depth
                 scaleY = scaleX
@@ -176,9 +181,10 @@ internal fun PauseSwitch(
     val pressed by source.collectIsPressedAsState()
     val progress by animateFloatAsState(if (checked) 1f else 0f, spring(.76f, 690f), label = "Переключатель")
     val stretch by animateFloatAsState(if (pressed) 1f else 0f, label = "Нажатие")
+    val sounds = LocalSounds.current
     val touch = if (onCheckedChange == null) Modifier else Modifier.clip(CircleShape)
         .toggleable(checked, interactionSource = source, indication = LocalIndication.current,
-            role = Role.Switch, onValueChange = onCheckedChange)
+            role = Role.Switch, onValueChange = { sounds?.toggle(it); onCheckedChange(it) })
     Spacer(modifier.size(48.dp).then(touch).drawWithCache {
         val width = 44.dp.toPx()
         val height = 26.dp.toPx()
@@ -212,9 +218,10 @@ fun ToggleRow(
     modifier: Modifier = Modifier,
 ) = WithoutPressRipple {
     val source = remember { MutableInteractionSource() }
+    val sounds = LocalSounds.current
     Row(
         modifier.fillMaxWidth().toggleable(checked, interactionSource = source, indication = LocalIndication.current,
-            role = Role.Switch, onValueChange = onCheckedChange)
+            role = Role.Switch, onValueChange = { sounds?.toggle(it); onCheckedChange(it) })
             .padding(start = 18.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

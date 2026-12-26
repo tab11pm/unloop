@@ -25,7 +25,7 @@ app/src/main/java/com/tabek/mindfulpause/
 │   └── AppInfo.kt               # Модель приложения
 ├── overlay/
 │   ├── PauseOverlayController.kt # WindowManager overlay, lifecycle owner
-│   ├── PauseScreen.kt           # Compose: дыхание + сообщение + таймер
+│   ├── PauseScreen.kt           # Compose: дыхание + время за неделю + таймер
 │   └── BlockedScreen.kt         # Compose: блокировка с обратным отсчётом
 ├── service/
 │   └── InterceptAccessibilityService.kt # Перехват TYPE_WINDOW_STATE_CHANGED
